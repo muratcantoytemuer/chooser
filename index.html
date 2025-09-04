@@ -1,130 +1,393 @@
-<!DOCTYPE html>
-<html lang="tr">
+<!doctype html>
+<html lang="de">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hayırlı Cumalar</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <title>Last-Touch Chooser</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Comfortaa&display=swap');
-
+    :root {
+      --bg1: #0f172a; /* slate-900 */
+      --bg2: #020617; /* slate-950 */
+      --fg:  #e2e8f0; /* slate-200 */
+      --muted:#94a3b8; /* slate-400 */
+      --accent: #38bdf8; /* sky-400 */
+      --winner: #22c55e; /* green-500 */
+      --danger: #ef4444; /* red-500 */
+      --delay-ms: 2000; /* Auswahl-Verzögerung in ms */
+      --finger-size: 72px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { height: 100%; margin: 0; }
     body {
-      margin: 0;
-      font-family: 'Comfortaa', cursive;
-      height: 100vh;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
+      color: var(--fg);
+      background: radial-gradient(1100px 700px at 20% 10%, #0b1024, var(--bg2)) fixed,
+                  radial-gradient(900px 600px at 80% 90%, #0a1a2f, var(--bg1)) fixed;
       overflow: hidden;
+      touch-action: none; /* wichtig für Multi-Touch / Pointer Events */
+      user-select: none;
+    }
+    header {
+      position: fixed;
+      inset: 16px 16px auto 16px;
       display: flex;
+      gap: 12px;
       align-items: center;
-      justify-content: center;
-      background: #000;
+      padding: 10px 12px;
+      background: rgba(2,6,23,.55);
+      border: 1px solid rgba(148,163,184,.25);
+      border-radius: 12px;
+      backdrop-filter: blur(6px);
     }
-
-    .container {
-      text-align: center;
-      z-index: 2;
-      padding: 20px;
-      color: white;
+    header .title {
+      font-weight: 700;
+      letter-spacing: .2px;
     }
-
-    input[type="text"] {
-      padding: 10px;
-      font-size: 1.2em;
-      border-radius: 10px;
-      border: none;
-      width: 250px;
-      margin-bottom: 15px;
+    header .hint {
+      font-size: 0.9rem;
+      color: var(--muted);
     }
-
+    header .spacer { flex: 1; }
     button {
-      padding: 10px 20px;
-      font-size: 1em;
+      appearance: none;
+      border: 1px solid rgba(148,163,184,.38);
+      background: rgba(148,163,184,.08);
+      color: var(--fg);
+      padding: 8px 12px;
       border-radius: 10px;
-      background-color: #ffffffcc;
-      border: none;
+      font-weight: 600;
       cursor: pointer;
     }
-
-    .background {
-      background-image: url('https://images.unsplash.com/photo-1503264116251-35a269479413?auto=format&fit=crop&w=1350&q=80');
-      background-size: cover;
-      background-position: center;
-      position: absolute;
-      top: 0;
-      left: 0;
-      height: 100vh;
-      width: 100vw;
-      z-index: 0;
-      filter: brightness(0.8);
+    button:hover { border-color: rgba(148,163,184,.7); }
+    button.reset { border-color: rgba(239,68,68,.45); }
+    footer {
+      position: fixed;
+      inset: auto 16px 16px 16px;
+      display: flex; align-items: center; gap: 12px;
+      color: var(--muted);
+      font-size: .95rem;
+      pointer-events: none;
     }
-
-    .message {
-      font-size: 1.8em;
-      color: white;
-      text-shadow: 1px 1px 4px #000;
-      animation: fadein 2s ease-in-out;
+    .status {
+      padding: 8px 12px;
+      background: rgba(2,6,23,.55);
+      border: 1px solid rgba(148,163,184,.25);
+      border-radius: 10px;
     }
-
-    @keyframes float {
-      0% { transform: translateY(100vh) rotate(0deg); opacity: 1; }
-      100% { transform: translateY(-10vh) rotate(360deg); opacity: 0; }
+    .progress {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      top: 70px;
+      width: min(520px, 80vw);
+      height: 6px;
+      background: rgba(148,163,184,.25);
+      border-radius: 999px;
+      overflow: hidden;
+      visibility: hidden;
     }
-
-    .emoji {
-      position: absolute;
-      font-size: 2em;
-      animation: float 10s linear infinite;
+    .progress > .bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #60a5fa);
+      transition: width .1s linear;
     }
-
-    @keyframes fadein {
-      from { opacity: 0; }
-      to { opacity: 1; }
+    /* Finger-Markierung */
+    .finger {
+      position: fixed;
+      width: var(--finger-size);
+      height: var(--finger-size);
+      margin-left: calc(var(--finger-size) * -0.5);
+      margin-top: calc(var(--finger-size) * -0.5);
+      border-radius: 999px;
+      display: grid; place-items: center;
+      background: rgba(56,189,248,.12);
+      border: 2px solid rgba(56,189,248,.7);
+      box-shadow: 0 8px 30px rgba(2,132,199,.35);
+      pointer-events: none;
+      transform: translateZ(0);
     }
+    .finger .dot {
+      width: 18px; height: 18px; border-radius: 999px;
+      background: var(--accent);
+      box-shadow: 0 0 0 8px rgba(56,189,248,.25);
+    }
+    .finger.candidate {
+      border-color: #93c5fd;
+      background: rgba(59,130,246,.14);
+      box-shadow: 0 8px 36px rgba(59,130,246,.45);
+    }
+    .finger.winner {
+      border-color: rgba(34,197,94,.9);
+      background: rgba(34,197,94,.18);
+      box-shadow: 0 10px 40px rgba(34,197,94,.55), 0 0 0 9999px rgba(2,6,23,.2);
+      animation: pulse 900ms ease-out 2;
+    }
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+    /* Vollbild/Overlay Anzeige */
+    .banner {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      pointer-events: none;
+    }
+    .banner .label {
+      display: inline-block;
+      padding: 10px 14px;
+      background: rgba(2,6,23,.65);
+      border: 1px solid rgba(148,163,184,.25);
+      border-radius: 12px;
+      font-weight: 700;
+      letter-spacing: .2px;
+    }
+    .winner-text {
+      position: fixed;
+      left: 50%; top: 50%;
+      transform: translate(-50%,-50%);
+      padding: 12px 16px;
+      color: #04210f;
+      background: linear-gradient(180deg, #34d399, #22c55e);
+      border: 1px solid rgba(16,185,129,.65);
+      border-radius: 12px;
+      font-size: 1.15rem;
+      font-weight: 800;
+      box-shadow: 0 12px 40px rgba(16,185,129,.4);
+      display: none;
+    }
+    .show { display: inline-block !important; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="background"></div>
-  <div class="container" id="inputPage">
-    <h1>Hayırlı Cumalar!</h1>
-    <input type="text" id="nameInput" placeholder="Adını gir" />
-    <br />
-    <button onclick="greet()">Gönder</button>
+  <header>
+    <div class="title">Last-Touch Chooser</div>
+    <div class="hint">Legt alle eure Finger aufs Display – <strong>die letzte</strong> Berührung gewinnt.</div>
+    <div class="spacer"></div>
+    <button class="reset" id="resetBtn" title="Zurücksetzen">Zurücksetzen</button>
+  </header>
+
+  <div class="progress" id="progress"><div class="bar" id="bar"></div></div>
+
+  <div class="banner" aria-live="polite" aria-atomic="true">
+    <div class="label" id="bannerText">Warte auf Berührungen…</div>
   </div>
 
-  <div class="container" id="greetingPage" style="display: none;">
-    <div class="message" id="messageText"></div>
-  </div>
+  <div class="winner-text" id="winnerText">Ausgewählt!</div>
+
+  <footer>
+    <div class="status" id="status">0 Finger aktiv · Modus: „Letzte Berührung gewinnt“ · Auswahl nach 2 s</div>
+  </footer>
 
   <script>
-    const emojis = ['🕋','📿','🌙','☕','🌸','✨','🕌'];
-    function createEmojis() {
-      for (let i = 0; i < 20; i++) {
-        const emoji = document.createElement('div');
-        emoji.className = 'emoji';
-        emoji.style.left = Math.random() * 100 + 'vw';
-        emoji.style.top = Math.random() * 100 + 'vh';
-        emoji.style.animationDuration = (5 + Math.random() * 5) + 's';
-        emoji.textContent = emojis[Math.floor(Math.random() * emojis.length)];
-        document.body.appendChild(emoji);
+    // --- State ---
+    const active = new Map(); // pointerId/touchId -> { el, downAt, x, y }
+    let candidateId = null;
+    let selectTimer = null;
+    let progressTimer = null;
+    const DELAY = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--delay-ms')) || 2000;
+
+    const bannerText = document.getElementById('bannerText');
+    const winnerText = document.getElementById('winnerText');
+    const statusEl = document.getElementById('status');
+    const progressEl = document.getElementById('progress');
+    const barEl = document.getElementById('bar');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // --- Helpers ---
+    function place(el, x, y) {
+      el.style.left = x + 'px';
+      el.style.top  = y + 'px';
+    }
+    function createFinger(x, y) {
+      const d = document.createElement('div');
+      d.className = 'finger';
+      const dot = document.createElement('div');
+      dot.className = 'dot';
+      d.appendChild(dot);
+      document.body.appendChild(d);
+      place(d, x, y);
+      return d;
+    }
+    function updateStatus() {
+      const n = active.size;
+      const delaySec = (DELAY/1000).toFixed(1).replace('.0','');
+      statusEl.textContent = `${n} Finger aktiv · Modus: „Letzte Berührung gewinnt“ · Auswahl nach ${delaySec} s`;
+      if (n === 0) {
+        bannerText.textContent = 'Warte auf Berührungen…';
+        progressEl.style.visibility = 'hidden';
+      } else if (candidateId != null) {
+        bannerText.textContent = 'Halte still… wähle letzte Berührung';
       }
     }
+    function setCandidate(id) {
+      // remove previous candidate style
+      for (const [pid, obj] of active) {
+        obj.el.classList.toggle('candidate', pid === id);
+        obj.el.classList.toggle('winner', false);
+      }
+      candidateId = id;
+      updateStatus();
+    }
+    function startCountdown() {
+      clearTimeout(selectTimer);
+      clearInterval(progressTimer);
+      barEl.style.width = '0%';
+      progressEl.style.visibility = 'visible';
 
-    function greet() {
-      const name = document.getElementById("nameInput").value || "misafir";
-      const message = `Hayırlı Cumalar, ${name}!<br><br>Gönlün gökyüzü gibi ferah, duaların kabul, çayların demli olsun! 🌸☕`;
-      document.getElementById("messageText").innerHTML = message;
-      document.getElementById("inputPage").style.display = "none";
-      document.getElementById("greetingPage").style.display = "block";
-      createEmojis();
+      const tStart = performance.now();
+      progressTimer = setInterval(() => {
+        const p = Math.max(0, Math.min(1, (performance.now() - tStart) / DELAY));
+        barEl.style.width = (p * 100).toFixed(1) + '%';
+      }, 60);
+
+      selectTimer = setTimeout(selectWinner, DELAY);
+    }
+    function cancelCountdown() {
+      clearTimeout(selectTimer);
+      clearInterval(progressTimer);
+      barEl.style.width = '0%';
+      progressEl.style.visibility = 'hidden';
+    }
+    function findLatestId() {
+      let latestId = null, latestT = -Infinity;
+      for (const [id, obj] of active) {
+        if (obj.downAt > latestT) { latestT = obj.downAt; latestId = id; }
+      }
+      return latestId;
+    }
+    function selectWinner() {
+      // pick current candidate if still active; otherwise the latest remaining
+      let id = candidateId;
+      if (!active.has(id)) id = findLatestId();
+      if (id == null) return; // nothing to select
+
+      const obj = active.get(id);
+      // style
+      for (const [,o] of active) { o.el.classList.remove('candidate'); }
+      obj.el.classList.add('winner');
+      winnerText.classList.add('show');
+      if (navigator.vibrate) navigator.vibrate(200);
+
+      cancelCountdown();
+      bannerText.textContent = 'Auswahl abgeschlossen – Zum Zurücksetzen tippen';
+    }
+    function resetAll() {
+      cancelCountdown();
+      winnerText.classList.remove('show');
+      for (const [,obj] of active) obj.el.remove();
+      active.clear();
+      candidateId = null;
+      updateStatus();
     }
 
-    // Automatisch anzeigen, wenn Name im URL-Parameter steht
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("name")) {
-      document.getElementById("inputPage").style.display = "none";
-      document.getElementById("greetingPage").style.display = "block";
-      document.getElementById("messageText").innerHTML =
-        `Hayırlı Cumalar, ${params.get("name")}!<br><br>Gönlün gökyüzü gibi ferah, duaların kabul, çayların demli olsun! 🌸☕`;
-      createEmojis();
+    // --- Pointer Events (primär) ---
+    function onPointerDown(e) {
+      // erlauben: touch + mouse (zum Testen). Für Multi-User zählt touch.
+      e.preventDefault();
+      const id = e.pointerId;
+      const el = createFinger(e.clientX, e.clientY);
+      active.set(id, { el, downAt: performance.now(), x: e.clientX, y: e.clientY });
+      setCandidate(id);        // letzte Berührung ist Kandidat
+      startCountdown();        // Countdown neu starten
     }
+    function onPointerMove(e) {
+      const obj = active.get(e.pointerId);
+      if (!obj) return;
+      place(obj.el, e.clientX, e.clientY);
+      obj.x = e.clientX; obj.y = e.clientY;
+    }
+    function onPointerUpOrCancel(e) {
+      const id = e.pointerId;
+      const obj = active.get(id);
+      if (!obj) return;
+      obj.el.remove();
+      active.delete(id);
+
+      if (active.size === 0) {
+        candidateId = null;
+        winnerText.classList.remove('show');
+        cancelCountdown();
+      } else {
+        if (candidateId === id) {
+          const latest = findLatestId();
+          setCandidate(latest);
+          startCountdown();
+        }
+      }
+      updateStatus();
+    }
+
+    // --- Touch Fallback (für ältere iOS-Versionen ohne Pointer Events) ---
+    let useTouchFallback = false;
+    try {
+      useTouchFallback = !window.PointerEvent;
+    } catch { useTouchFallback = true; }
+
+    if (!useTouchFallback) {
+      window.addEventListener('pointerdown', onPointerDown, { passive: false });
+      window.addEventListener('pointermove', onPointerMove, { passive: false });
+      ['pointerup','pointercancel','pointerout','pointerleave'].forEach(type => {
+        window.addEventListener(type, onPointerUpOrCancel, { passive: false });
+      });
+    } else {
+      // Map von touch.identifier -> pseudoId (nutzen identifier direkt)
+      function handleTouchStart(ev) {
+        ev.preventDefault();
+        const now = performance.now();
+        for (const t of ev.changedTouches) {
+          const id = t.identifier;
+          const el = createFinger(t.clientX, t.clientY);
+          active.set(id, { el, downAt: now, x: t.clientX, y: t.clientY });
+          setCandidate(id);
+          startCountdown();
+        }
+      }
+      function handleTouchMove(ev) {
+        ev.preventDefault();
+        for (const t of ev.touches) {
+          const obj = active.get(t.identifier);
+          if (obj) { place(obj.el, t.clientX, t.clientY); obj.x = t.clientX; obj.y = t.clientY; }
+        }
+      }
+      function handleTouchEnd(ev) {
+        ev.preventDefault();
+        for (const t of ev.changedTouches) {
+          const id = t.identifier;
+          const obj = active.get(id);
+          if (!obj) continue;
+          obj.el.remove();
+          active.delete(id);
+        }
+        if (active.size === 0) {
+          candidateId = null;
+          winnerText.classList.remove('show');
+          cancelCountdown();
+        } else if (!active.has(candidateId)) {
+          const latest = findLatestId();
+          setCandidate(latest);
+          startCountdown();
+        }
+        updateStatus();
+      }
+      window.addEventListener('touchstart', handleTouchStart, { passive: false });
+      window.addEventListener('touchmove', handleTouchMove, { passive: false });
+      window.addEventListener('touchend', handleTouchEnd, { passive: false });
+      window.addEventListener('touchcancel', handleTouchEnd, { passive: false });
+    }
+
+    // UI: Reset
+    resetBtn.addEventListener('click', () => resetAll());
+    window.addEventListener('click', (e) => {
+      // wenn Auswahl abgeschlossen und Nutzer irgendwo tippt: zurücksetzen
+      if (winnerText.classList.contains('show')) resetAll();
+    }, { passive: true });
+
+    // Starttext
+    updateStatus();
+    // Unterdrücke langes Drücken/Context-Menü auf iOS/Android
+    window.addEventListener('contextmenu', (e) => e.preventDefault());
   </script>
 </body>
 </html>
